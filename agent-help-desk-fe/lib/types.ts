@@ -58,10 +58,10 @@ export interface ServiceCase extends CaseCreate {
   status: CaseStatus;
   trace: string[];
   interrupt_payload: {
-    type: string;
-    title: string;
-    reason: string;
-    actions: string[];
+    type?: string;
+    title?: string;
+    reason?: string;
+    actions?: string[];
   } | null;
 }
 
@@ -73,8 +73,19 @@ export interface DashboardStats {
   automation_rate: number;
 }
 
+export interface CasePage {
+  items: ServiceCase[];
+  /** Every case the user can see; `items` holds at most one page of them. */
+  total: number;
+}
+
 export interface Health {
   status: string;
   mode: "demo" | "openai";
   model: string;
+  database: "ok" | "unavailable";
+}
+
+export interface AuthConfig {
+  allow_registration: boolean;
 }

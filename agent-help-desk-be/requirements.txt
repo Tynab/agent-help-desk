@@ -11,4 +11,5 @@ pydantic>=2.11,<3
 pydantic-settings>=2.10,<3
 python-dotenv>=1,<2
 PyJWT>=2.10,<3
+alembic>=1.14,<2
 bcrypt>=4.2,<6

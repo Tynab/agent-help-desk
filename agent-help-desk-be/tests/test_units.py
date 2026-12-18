@@ -3,7 +3,8 @@ import unicodedata
 import pytest
 
 from app.config import DEV_APPROVER_PASSWORD, DEV_JWT_SECRET, Settings
-from app.graph import _message_text, _normalise
+from app.graph import _message_text, _normalise, mentions_sensitive_action
+from app.rate_limit import LoginRateLimiter
 from app.security import create_access_token, decode_access_token, hash_password, verify_password
 
 STRONG_SECRET = "s" * 48
@@ -97,3 +98,72 @@ def test_heuristic_classification(client, request_text: str, category: str, urge
     workflow = client.app.state.service.workflow
     result = workflow._heuristic_classification(request_text)
     assert (result.category, result.urgency) == (category, urgency)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("postgres://u:p@db/app", "postgresql+psycopg://u:p@db/app"),
+        ("postgresql://u:p@db/app", "postgresql+psycopg://u:p@db/app"),
+        ("postgresql+psycopg2://u:p@db/app", "postgresql+psycopg://u:p@db/app"),
+        ("postgresql+psycopg://u:p@db/app", "postgresql+psycopg://u:p@db/app"),
+        ("sqlite:///x.db", "sqlite:///x.db"),
+    ],
+)
+def test_database_urls_are_normalised(raw: str, expected: str) -> None:
+    settings = make_settings(database_url=raw)
+    assert settings.database_url == expected
+
+
+def test_registration_domains_are_parsed() -> None:
+    settings = make_settings(registration_email_domains=" @Example.com, nexadesk.local ,")
+    assert settings.registration_domains == {"example.com", "nexadesk.local"}
+
+
+def test_sensitive_actions_are_detected_in_either_spelling() -> None:
+    assert mentions_sensitive_action(["Xác minh nhân viên", "Khoá tài khoản tạm thời"])
+    assert mentions_sensitive_action(["Revoke active sessions"])
+    assert not mentions_sensitive_action(["Tra cứu knowledge base nội bộ", "Tạo ticket IT"])
+
+
+def test_rate_limiter_blocks_after_the_limit_and_resets_on_success() -> None:
+    limiter = LoginRateLimiter(max_failures=2, max_failures_per_ip=10, window_seconds=60)
+    assert limiter.retry_after("a@x.test", "1.1.1.1") == 0
+    limiter.record_failure("a@x.test", "1.1.1.1")
+    limiter.record_failure("a@x.test", "1.1.1.1")
+    assert limiter.retry_after("a@x.test", "1.1.1.1") > 0
+    assert limiter.retry_after("b@x.test", "1.1.1.1") == 0
+    limiter.reset("a@x.test")
+    assert limiter.retry_after("a@x.test", "1.1.1.1") == 0
+
+
+def test_rate_limiter_limits_one_ip_across_emails() -> None:
+    limiter = LoginRateLimiter(max_failures=100, max_failures_per_ip=3, window_seconds=60)
+    for index in range(3):
+        limiter.record_failure(f"user{index}@x.test", "2.2.2.2")
+    assert limiter.retry_after("fresh@x.test", "2.2.2.2") > 0
+    assert limiter.retry_after("fresh@x.test", "3.3.3.3") == 0
+
+
+def test_migrations_match_the_models(client) -> None:
+    """Fail when a model changes without a matching Alembic migration."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app.database import Base, engine
+
+    structural = {"add_table", "remove_table", "add_column", "remove_column", "add_index", "remove_index"}
+    with engine.connect() as connection:
+        diff = compare_metadata(MigrationContext.configure(connection), Base.metadata)
+
+    def table_name(change: tuple) -> str:
+        kind, obj = change[0], change[1]
+        if kind in ("add_column", "remove_column"):
+            return change[2]
+        return obj.name if kind in ("add_table", "remove_table") else obj.table.name
+
+    def is_ours(change: tuple) -> bool:
+        return table_name(change) in {"users", "cases"}
+
+    problems = [change for change in diff if isinstance(change, tuple) and change[0] in structural and is_ours(change)]
+    assert problems == []

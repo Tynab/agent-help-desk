@@ -1,8 +1,8 @@
-import { CircleCheck, CircleDotDashed, ShieldAlert, XCircle } from "lucide-react";
+import { CircleCheck, LoaderCircle, ShieldAlert, XCircle } from "lucide-react";
 import clsx from "clsx";
 import type { CaseStatus } from "@/lib/types";
 
-const labels: Record<CaseStatus, string> = {
+export const statusLabels: Record<CaseStatus, string> = {
   processing: "Đang xử lý",
   pending_approval: "Chờ duyệt",
   completed: "Hoàn tất",
@@ -10,18 +10,19 @@ const labels: Record<CaseStatus, string> = {
   failed: "Thất bại",
 };
 
+const icons: Record<CaseStatus, typeof CircleCheck> = {
+  processing: LoaderCircle,
+  pending_approval: ShieldAlert,
+  completed: CircleCheck,
+  rejected: XCircle,
+  failed: XCircle,
+};
+
 export function StatusPill({ status }: { status: CaseStatus }) {
-  const Icon =
-    status === "completed"
-      ? CircleCheck
-      : status === "pending_approval"
-        ? ShieldAlert
-        : status === "rejected" || status === "failed"
-          ? XCircle
-          : CircleDotDashed;
+  const Icon = icons[status] ?? CircleCheck;
   return (
     <span className={clsx("status-pill", status)}>
-      <Icon size={13} /> {labels[status]}
+      <Icon size={13} aria-hidden="true" className={status === "processing" ? "spin" : undefined} /> {statusLabels[status] ?? status}
     </span>
   );
 }
