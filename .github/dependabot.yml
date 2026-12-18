@@ -5,24 +5,37 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # Gộp mọi bản minor/patch thành một PR mỗi tuần.
+      python-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: npm
     directory: /agent-help-desk-fe
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      react:
-        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      # Gộp mọi bản minor/patch thành một PR mỗi tuần.
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
     ignore:
       # eslint-config-next (eslint-plugin-react) chưa hỗ trợ ESLint 10:
       # `npm run lint` lỗi "contextOrFilename.getFilename is not a function".
-      # Bỏ dòng này khi eslint-config-next công bố hỗ trợ ESLint 10.
       - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint chỉ hỗ trợ TypeScript < 6.1, nên lint lỗi với TypeScript 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # @types/node nên theo bản Node đang chạy (engines >= 22), không theo bản Node mới nhất.
+      - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /agent-help-desk-be
     schedule:
