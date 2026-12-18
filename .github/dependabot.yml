@@ -13,6 +13,12 @@ updates:
     groups:
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+    ignore:
+      # eslint-config-next (eslint-plugin-react) chưa hỗ trợ ESLint 10:
+      # `npm run lint` lỗi "contextOrFilename.getFilename is not a function".
+      # Bỏ dòng này khi eslint-config-next công bố hỗ trợ ESLint 10.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
