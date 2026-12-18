@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -22,6 +23,7 @@ from app.schemas import (
 )
 from app.service import CaseNotFoundError, InvalidCaseStateError, ServiceDeskService
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,15 +38,16 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     version="2.0.0",
-    description="PostgreSQL-backed, human-in-the-loop Service Desk powered by LangGraph and OpenAI.",
+    description="Human-in-the-loop Service Desk API powered by LangGraph, OpenAI and PostgreSQL.",
     lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # Auth uses a bearer header, not cookies, so credentialed CORS is not needed.
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 

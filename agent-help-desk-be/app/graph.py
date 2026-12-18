@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+import unicodedata
+from typing import Any, Literal, TypedDict
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -10,7 +11,6 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field
 
 from app.config import Settings
-
 
 CategoryName = Literal["it", "hr", "finance", "security", "general"]
 UrgencyName = Literal["low", "medium", "high", "critical"]
@@ -61,6 +61,28 @@ def _append_trace(state: ServiceDeskState, step: str) -> list[str]:
     return [*state.get("trace", []), step]
 
 
+def _normalise(text: str) -> str:
+    """Lower-case NFC text with both Vietnamese tone placements ("hoá"/"hóa") unified."""
+    text = unicodedata.normalize("NFC", text).lower()
+    for old, new in (("oá", "óa"), ("oà", "òa"), ("oả", "ỏa"), ("oã", "õa"), ("oạ", "ọa"),
+                     ("uý", "úy"), ("uỳ", "ùy"), ("uỷ", "ủy"), ("uỹ", "ũy"), ("uỵ", "ụy")):
+        text = text.replace(old, new)
+    return text
+
+
+def _message_text(content: Any) -> str:
+    """LLM content can be a string or a list of content blocks; return plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [
+            block.get("text", "") if isinstance(block, dict) else str(block)
+            for block in content
+        ]
+        return "".join(parts)
+    return str(content)
+
+
 class ServiceDeskWorkflow:
     def __init__(self, settings: Settings, checkpointer: BaseCheckpointSaver):
         self.settings = settings
@@ -77,7 +99,7 @@ class ServiceDeskWorkflow:
         self.graph = self._build_graph()
 
     def _heuristic_classification(self, request: str) -> Classification:
-        text = request.lower()
+        text = _normalise(request)
         category: CategoryName = "general"
         groups: list[tuple[CategoryName, tuple[str, ...]]] = [
             ("security", ("mất laptop", "rò rỉ", "lộ dữ liệu", "phishing", "đánh cắp", "lost laptop", "breach")),
@@ -86,13 +108,13 @@ class ServiceDeskWorkflow:
             ("it", ("vpn", "mật khẩu", "đăng nhập", "laptop", "wifi", "401", "password", "login")),
         ]
         for candidate, keywords in groups:
-            if any(keyword in text for keyword in keywords):
+            if any(_normalise(keyword) in text for keyword in keywords):
                 category = candidate
                 break
 
-        if any(word in text for word in ("khẩn cấp", "ngay lập tức", "mất laptop", "lộ dữ liệu", "critical", "urgent")):
+        if any(_normalise(word) in text for word in ("khẩn cấp", "ngay lập tức", "mất laptop", "lộ dữ liệu", "critical", "urgent")):
             urgency: UrgencyName = "critical"
-        elif any(word in text for word in ("không làm việc", "bị khóa", "hai lần", "cannot work", "locked")):
+        elif any(_normalise(word) in text for word in ("không làm việc", "bị khóa", "hai lần", "cannot work", "locked")):
             urgency = "high"
         else:
             urgency = "medium"
@@ -247,7 +269,7 @@ class ServiceDeskWorkflow:
                     )),
                 ]
             )
-            message = response.content
+            message = _message_text(response.content)
             status = "completed"
         else:
             message = (

@@ -1,10 +1,13 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, JSON, String
+from sqlalchemy import JSON, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+# Roles that can see every case and decide on human-approval gates.
+APPROVER_ROLES = frozenset({"approver", "admin"})
 
 
 def utcnow() -> datetime:

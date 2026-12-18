@@ -3,11 +3,11 @@ from __future__ import annotations
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.models import CaseRecord, User
+from app.models import APPROVER_ROLES, CaseRecord, User
 
 
 class DatabaseAccess:
-    """The only application-facing gateway to persisted PostgreSQL data."""
+    """The only application-facing gateway to persisted data (PostgreSQL or SQLite)."""
 
     def __init__(self, session: Session):
         self.session = session
@@ -44,11 +44,12 @@ class DatabaseAccess:
         self.session.refresh(record)
         return record
 
-    def get_case(self, case_id: str) -> CaseRecord | None:
-        return self.session.get(CaseRecord, case_id)
+    def get_case(self, case_id: str, *, for_update: bool = False) -> CaseRecord | None:
+        # for_update takes a row lock on PostgreSQL (ignored by SQLite).
+        return self.session.get(CaseRecord, case_id, with_for_update=True if for_update else None)
 
     def list_cases_for(self, user: User) -> list[CaseRecord]:
         statement = select(CaseRecord).order_by(CaseRecord.created_at.desc())
-        if user.role not in {"approver", "admin"}:
+        if user.role not in APPROVER_ROLES:
             statement = statement.where(CaseRecord.owner_id == user.id)
         return list(self.session.scalars(statement).all())

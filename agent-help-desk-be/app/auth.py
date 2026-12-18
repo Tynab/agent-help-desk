@@ -39,7 +39,8 @@ def register_user(payload: UserRegister, data: DatabaseAccess) -> AuthResponse:
 
 def login_user(payload: UserLogin, data: DatabaseAccess) -> AuthResponse:
     user = data.get_user_by_email(payload.email.strip().lower())
-    if not user or not verify_password(payload.password, user.password_hash):
+    # verify_password still runs bcrypt when the user is missing (constant-ish timing).
+    if not verify_password(payload.password, user.password_hash if user else None) or not user:
         raise InvalidCredentialsError("Email hoặc mật khẩu không đúng")
     return AuthResponse(access_token=create_access_token(user.id), user=user)
 
