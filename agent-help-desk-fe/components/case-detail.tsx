@@ -1,11 +1,11 @@
 "use client";
 
-import { AlertTriangle, Bot, Check, ClipboardList, FileText, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, Bot, Check, ClipboardList, FileText, LoaderCircle, ShieldCheck, UserCheck, X } from "lucide-react";
 import type { ServiceCase } from "@/lib/types";
 import { StatusPill } from "./status-pill";
 import { Workflow } from "./workflow";
 
-const categoryLabel = { it: "IT Support", hr: "People Ops", finance: "Finance", security: "Security", general: "General" };
+const categoryLabel: Record<NonNullable<ServiceCase["category"]>, string> = { it: "IT Support", hr: "People Ops", finance: "Finance", security: "Security", general: "General" };
 
 export function CaseDetail({ item, busy, canApprove, onDecision }: { item: ServiceCase | null; busy: boolean; canApprove: boolean; onDecision: (approved: boolean) => Promise<void> }) {
   if (!item) {
@@ -34,11 +34,11 @@ export function CaseDetail({ item, busy, canApprove, onDecision }: { item: Servi
       <div className="classification-strip">
         <div><span>NHÓM XỬ LÝ</span><strong>{item.category ? categoryLabel[item.category] : "—"}</strong></div>
         <div><span>MỨC ĐỘ</span><strong className={`urgency ${item.urgency}`}>{item.urgency?.toUpperCase() ?? "—"}</strong></div>
-        <div><span>ĐỘ TIN CẬY</span><strong>{item.confidence ? `${Math.round(item.confidence * 100)}%` : "—"}</strong></div>
+        <div><span>ĐỘ TIN CẬY</span><strong>{item.confidence != null ? `${Math.round(item.confidence * 100)}%` : "—"}</strong></div>
         <div><span>EXECUTION</span><strong>{item.approval_required ? "Human gate" : "Auto"}</strong></div>
       </div>
 
-      <div className="workflow-wrap"><div className="panel-title"><ClipboardList size={16} /> Execution trace</div><Workflow trace={item.trace} /></div>
+      <div className="workflow-wrap"><div className="panel-title"><ClipboardList size={16} /> Execution trace</div><Workflow trace={item.trace} approvalRequired={item.approval_required} /></div>
 
       {item.status === "pending_approval" && (
         <div className="approval-panel">
@@ -47,7 +47,7 @@ export function CaseDetail({ item, busy, canApprove, onDecision }: { item: Servi
             <span className="section-kicker">HUMAN APPROVAL REQUIRED</span>
             <h3>{item.interrupt_payload?.title}</h3>
             <p>{item.interrupt_payload?.reason}</p>
-            <ul>{item.interrupt_payload?.actions.map((action) => <li key={action}>{action}</li>)}</ul>
+            <ul>{item.interrupt_payload?.actions.map((action, index) => <li key={`${index}-${action}`}>{action}</li>)}</ul>
             {canApprove ? (
               <div className="approval-actions">
                 <button className="reject" disabled={busy} onClick={() => onDecision(false)}><X size={16} /> Từ chối</button>
@@ -60,9 +60,19 @@ export function CaseDetail({ item, busy, canApprove, onDecision }: { item: Servi
         </div>
       )}
 
+      {item.approval_required && item.reviewer && (
+        <article className="info-panel review-panel">
+          <div className="panel-title"><UserCheck size={16} /> Quyết định phê duyệt</div>
+          <p>
+            <strong>{item.approval_status === "approved" ? "Đã phê duyệt" : "Đã từ chối"}</strong> bởi {item.reviewer}
+            {item.approval_note ? ` · “${item.approval_note}”` : ""}
+          </p>
+        </article>
+      )}
+
       <div className="detail-grid">
         <article className="info-panel"><div className="panel-title"><FileText size={16} /> Policy context</div><p>{item.policy_context}</p></article>
-        <article className="info-panel"><div className="panel-title"><ClipboardList size={16} /> Action plan</div><ol>{item.action_plan.map((step) => <li key={step}>{step}</li>)}</ol></article>
+        <article className="info-panel"><div className="panel-title"><ClipboardList size={16} /> Action plan</div><ol>{item.action_plan.map((step, index) => <li key={`${index}-${step}`}>{step}</li>)}</ol></article>
       </div>
 
       {item.final_response && (

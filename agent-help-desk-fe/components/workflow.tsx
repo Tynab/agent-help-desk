@@ -1,6 +1,6 @@
-import { Check, GitBranch, LockKeyhole, Search, Sparkles, Wrench } from "lucide-react";
+import { Check, GitBranch, LockKeyhole, Search, ShieldCheck, Sparkles, Wrench } from "lucide-react";
 
-const steps = [
+const baseSteps = [
   { key: "classify_request", label: "Phân loại", icon: GitBranch },
   { key: "retrieve_policy", label: "Tra policy", icon: Search },
   { key: "create_action_plan", label: "Lập kế hoạch", icon: Sparkles },
@@ -8,13 +8,23 @@ const steps = [
   { key: "execute_actions", label: "Thực thi", icon: Wrench },
   { key: "finalize_response", label: "Hoàn tất", icon: Check },
 ];
+const approvalStep = { key: "human_approval", label: "Phê duyệt", icon: ShieldCheck };
 
-export function Workflow({ trace }: { trace: string[] }) {
+export function Workflow({ trace, approvalRequired = false }: { trace: string[]; approvalRequired?: boolean }) {
+  // The human gate only exists on high-risk paths, so it is shown only when the case needed it.
+  const steps = approvalRequired || trace.includes(approvalStep.key)
+    ? [...baseSteps.slice(0, 4), approvalStep, ...baseSteps.slice(4)]
+    : baseSteps;
+  const lastDone = steps.reduce((last, step, index) => (trace.includes(step.key) ? index : last), -1);
+  const finished = trace.includes("finalize_response");
+
   return (
     <div className="workflow" aria-label="LangGraph execution trace">
       {steps.map((step, index) => {
         const complete = trace.includes(step.key);
-        const current = !complete && index > 0 && trace.includes(steps[index - 1].key);
+        // A rejected case jumps from the approval gate straight to finalize, so "current"
+        // is the first step after the last completed one, and only while still running.
+        const current = !finished && !complete && index === lastDone + 1 && lastDone >= 0;
         const Icon = step.icon;
         return (
           <div className="workflow-item" key={step.key}>

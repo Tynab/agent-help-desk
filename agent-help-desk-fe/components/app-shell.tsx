@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { AuthResponse, User } from "@/lib/types";
 import { AuthScreen } from "./auth-screen";
@@ -30,10 +30,10 @@ export function AppShell() {
     setUser(response.user);
   }
 
-  function logout() {
+  const logout = useCallback(() => {
     api.clearToken();
     setUser(null);
-  }
+  }, []);
 
   if (loading) {
     return <main className="session-loading"><LoaderCircle className="spin" size={26} /><span>Đang khôi phục phiên đăng nhập...</span></main>;

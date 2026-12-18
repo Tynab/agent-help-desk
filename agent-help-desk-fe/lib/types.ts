@@ -51,6 +51,8 @@ export interface ServiceCase extends CaseCreate {
   approval_required: boolean;
   approval_reason: string;
   approval_status: string;
+  reviewer: string;
+  approval_note: string;
   execution_result: string;
   final_response: string;
   status: CaseStatus;

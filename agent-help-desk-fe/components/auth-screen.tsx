@@ -7,6 +7,9 @@ import type { AuthResponse, LoginInput, RegisterInput } from "@/lib/types";
 
 type Mode = "login" | "register";
 
+// Set NEXT_PUBLIC_SHOW_DEMO_ACCOUNT=false for any deployment that does not use the demo approver.
+const SHOW_DEMO_ACCOUNT = process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNT !== "false";
+
 const registerInitial: RegisterInput = {
   email: "",
   employee_id: "",
@@ -78,7 +81,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: (response: Au
               {!busy && <ArrowRight size={17} />}
             </button>
           </form>
-          {mode === "login" && <p className="approver-hint">Demo approver: <strong>approver@nexadesk.local</strong> / <strong>ChangeMe123!</strong></p>}
+          {mode === "login" && SHOW_DEMO_ACCOUNT && <p className="approver-hint">Demo approver: <strong>approver@nexadesk.local</strong> / <strong>ChangeMe123!</strong></p>}
         </div>
       </section>
     </main>

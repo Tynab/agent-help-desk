@@ -1,8 +1,8 @@
 "use client";
 
-import { Activity, Bell, Bot, ChevronRight, Gauge, LayoutDashboard, LogOut, Plus, Search, ShieldCheck, Sparkles, TicketCheck, TriangleAlert } from "lucide-react";
+import { Activity, Bell, Bot, ChevronRight, Gauge, LayoutDashboard, LogOut, Plus, ShieldCheck, Sparkles, TicketCheck, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, DOCS_URL, isUnauthorized } from "@/lib/api";
 import type { CaseCreate, DashboardStats, Health, ServiceCase, User } from "@/lib/types";
 import { CaseDetail } from "./case-detail";
 import { CaseForm } from "./case-form";
@@ -43,6 +43,15 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
   const [error, setError] = useState("");
   const [activeView, setActiveView] = useState<DeskView>("overview");
 
+  // An expired or revoked token ends the session instead of showing a generic error.
+  const handleError = useCallback((reason: unknown, fallback: string) => {
+    if (isUnauthorized(reason)) {
+      onLogout();
+      return;
+    }
+    setError(reason instanceof Error ? reason.message : fallback);
+  }, [onLogout]);
+
   const refresh = useCallback(async () => {
     try {
       const [items, nextStats, nextHealth] = await Promise.all([api.listCases(), api.stats(), api.health()]);
@@ -50,9 +59,9 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
       setSelected((current) => current ? items.find((item) => item.id === current.id) ?? current : items[0] ?? null);
       setError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Không thể kết nối backend");
+      handleError(reason, "Không thể kết nối backend");
     }
-  }, []);
+  }, [handleError]);
 
   useEffect(() => {
     let active = true;
@@ -66,10 +75,10 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
         setError("");
       })
       .catch((reason: unknown) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Không thể kết nối backend");
+        if (active) handleError(reason, "Không thể kết nối backend");
       });
     return () => { active = false; };
-  }, []);
+  }, [handleError]);
 
   async function createCase(payload: CaseCreate) {
     setBusy(true); setError("");
@@ -79,7 +88,7 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
       await refresh();
       setSelected(item);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Không thể tạo case");
+      handleError(reason, "Không thể tạo case");
     } finally { setBusy(false); }
   }
 
@@ -92,7 +101,7 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
       await refresh();
       setSelected(item);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Không thể cập nhật phê duyệt");
+      handleError(reason, "Không thể cập nhật phê duyệt");
     } finally { setBusy(false); }
   }
 
@@ -118,6 +127,8 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
   }
 
   const pendingCases = cases.filter((item) => item.status === "pending_approval");
+  const canApprove = user.role === "approver" || user.role === "admin";
+  const detail = <CaseDetail item={selected} busy={busy} canApprove={canApprove} onDecision={decide} />;
   const currentMeta = pageMeta[activeView];
 
   return (
@@ -130,7 +141,7 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
           <button className={activeView === "approvals" ? "active" : ""} aria-current={activeView === "approvals" ? "page" : undefined} onClick={() => navigate("approvals")}><ShieldCheck size={18} /> Phê duyệt <em className="attention">{stats.pending_approval}</em></button>
           <button className={activeView === "workflow" ? "active" : ""} aria-current={activeView === "workflow" ? "page" : undefined} onClick={() => navigate("workflow")}><Activity size={18} /> Workflow trace</button>
         </nav>
-        <div className="sidebar-label"><span>YÊU CẦU GẦN ĐÂY</span><button title="Tạo yêu cầu mới" onClick={createNewRequest}><Plus size={14} /></button></div>
+        <div className="sidebar-label"><span>YÊU CẦU GẦN ĐÂY</span><button title="Tạo yêu cầu mới" aria-label="Tạo yêu cầu mới" onClick={createNewRequest}><Plus size={14} /></button></div>
         <div className="case-list">
           {cases.length === 0 && <p>Chưa có yêu cầu nào</p>}
           {cases.map((item) => (
@@ -147,13 +158,13 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
         <header className="topbar">
           <div><span className="page-kicker">{currentMeta.kicker}</span><h1>{currentMeta.title}</h1><p className="page-description">{currentMeta.description}</p></div>
           <div className="top-actions">
-            <button><Search size={18} /></button><button className="notification"><Bell size={18} /><i /></button>
+            <button className="notification" title="Yêu cầu chờ phê duyệt" aria-label={`${stats.pending_approval} yêu cầu chờ phê duyệt`} onClick={() => navigate("approvals")}><Bell size={18} />{stats.pending_approval > 0 && <i />}</button>
             <div className="profile-chip"><div className="avatar">{user.full_name.split(" ").slice(-2).map((part) => part[0]).join("").toUpperCase()}</div><div><strong>{user.full_name}</strong><small>{user.role}</small></div></div>
-            <button title="Đăng xuất" onClick={onLogout}><LogOut size={17} /></button>
+            <button title="Đăng xuất" aria-label="Đăng xuất" onClick={onLogout}><LogOut size={17} /></button>
           </div>
         </header>
 
-        {error && <div className="error-banner"><TriangleAlert size={17} /><span><strong>Backend chưa sẵn sàng.</strong> {error}</span><button onClick={() => void refresh()}>Thử lại</button></div>}
+        {error && <div className="error-banner"><TriangleAlert size={17} /><span><strong>Không thể hoàn tất thao tác.</strong> {error}</span><button onClick={() => void refresh()}>Thử lại</button></div>}
 
         {activeView === "overview" && <>
           <section className="metric-grid">
@@ -162,16 +173,16 @@ export function ServiceDesk({ user, onLogout }: { user: User; onLogout: () => vo
             <Metric icon={Gauge} label="Tự động hóa" value={`${stats.automation_rate}%`} note="không cần phê duyệt" color="violet" />
             <Metric icon={TriangleAlert} label="Critical" value={stats.critical} note={`${stats.pending_approval} đang chờ duyệt`} color="orange" />
           </section>
-          <div className="content-grid"><CaseForm busy={busy} user={user} onSubmit={createCase} /><CaseDetail item={selected} busy={busy} canApprove={user.role === "approver" || user.role === "admin"} onDecision={decide} /></div>
+          <div className="content-grid"><CaseForm busy={busy} user={user} onSubmit={createCase} />{detail}</div>
         </>}
 
-        {activeView === "requests" && <QueueWorkspace title="Danh sách yêu cầu" subtitle={`${cases.length} yêu cầu có thể truy cập`} items={cases} selected={selected} empty="Chưa có yêu cầu nào. Hãy tạo yêu cầu đầu tiên từ trang Tổng quan." onSelect={(item) => openCase(item, "requests")} detail={<CaseDetail item={selected} busy={busy} canApprove={user.role === "approver" || user.role === "admin"} onDecision={decide} />} />}
+        {activeView === "requests" && <QueueWorkspace title="Danh sách yêu cầu" subtitle={`${cases.length} yêu cầu có thể truy cập`} items={cases} selected={selected} empty="Chưa có yêu cầu nào. Hãy tạo yêu cầu đầu tiên từ trang Tổng quan." onSelect={(item) => openCase(item, "requests")} detail={detail} />}
 
-        {activeView === "approvals" && <QueueWorkspace title="Hàng đợi phê duyệt" subtitle={`${pendingCases.length} workflow đang chờ quyết định`} items={pendingCases} selected={selected} empty="Không có workflow nào đang chờ phê duyệt." onSelect={(item) => openCase(item, "approvals")} detail={<CaseDetail item={selected} busy={busy} canApprove={user.role === "approver" || user.role === "admin"} onDecision={decide} />} />}
+        {activeView === "approvals" && <QueueWorkspace title="Hàng đợi phê duyệt" subtitle={`${pendingCases.length} workflow đang chờ quyết định`} items={pendingCases} selected={selected} empty="Không có workflow nào đang chờ phê duyệt." onSelect={(item) => openCase(item, "approvals")} detail={detail} />}
 
-        {activeView === "workflow" && <QueueWorkspace title="Workflow executions" subtitle="Chọn case để kiểm tra execution trace" items={cases} selected={selected} empty="Chưa có workflow execution để hiển thị." onSelect={(item) => openCase(item, "workflow")} detail={<CaseDetail item={selected} busy={busy} canApprove={user.role === "approver" || user.role === "admin"} onDecision={decide} />} />}
+        {activeView === "workflow" && <QueueWorkspace title="Workflow executions" subtitle="Chọn case để kiểm tra execution trace" items={cases} selected={selected} empty="Chưa có workflow execution để hiển thị." onSelect={(item) => openCase(item, "workflow")} detail={detail} />}
 
-        <footer><span><Bot size={15} /> Powered by LangGraph + OpenAI</span><a href="http://localhost:8000/docs" target="_blank">API documentation <ChevronRight size={14} /></a></footer>
+        <footer><span><Bot size={15} /> Powered by LangGraph + OpenAI</span><a href={DOCS_URL} target="_blank" rel="noopener noreferrer">API documentation <ChevronRight size={14} /></a></footer>
       </section>
     </main>
   );
