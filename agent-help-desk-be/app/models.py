@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -26,16 +26,29 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    cases: Mapped[list["CaseRecord"]] = relationship(back_populates="owner", cascade="all, delete-orphan")
+    cases: Mapped[list["CaseRecord"]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan", foreign_keys="CaseRecord.owner_id"
+    )
 
 
 class CaseRecord(Base):
+    """One service request.
+
+    The columns hold what the API filters, counts and locks on; ``payload`` keeps the rest of
+    the workflow output (plan, policy, trace, messages) as JSON.
+    """
+
     __tablename__ = "cases"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="processing", server_default="processing", index=True)
+    category: Mapped[str | None] = mapped_column(String(20), index=True)
+    urgency: Mapped[str | None] = mapped_column(String(20), index=True)
+    approval_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    reviewer_id: Mapped[str | None] = mapped_column(String(36), index=True)
     payload: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
-    owner: Mapped[User] = relationship(back_populates="cases")
+    owner: Mapped[User] = relationship(back_populates="cases", foreign_keys=[owner_id])

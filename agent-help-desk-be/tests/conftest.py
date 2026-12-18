@@ -27,6 +27,8 @@ os.environ["DEMO_MODE"] = "true"
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["SEED_APPROVER_EMAIL"] = "approver@nexadesk.local"
 os.environ["SEED_APPROVER_PASSWORD"] = "ChangeMe123!"
+os.environ["ALLOW_SELF_REGISTRATION"] = "true"
+os.environ["REGISTRATION_EMAIL_DOMAINS"] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -66,10 +68,68 @@ def approver_headers(client: TestClient) -> dict:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def get_case(client: TestClient, headers: dict, case_id: str) -> dict:
+    response = client.get(f"/api/v1/cases/{case_id}", headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def create_case(client: TestClient, headers: dict, request: str, asset_id: str | None = None) -> dict:
+    """Create a case and return it after its background workflow has run.
+
+    TestClient only returns once the response's background tasks have finished, so the
+    stored case already holds the workflow outcome.
+    """
     response = client.post("/api/v1/cases", json={"request": request, "asset_id": asset_id}, headers=headers)
     assert response.status_code == 201, response.text
-    return response.json()
+    assert response.json()["status"] == "processing"
+    return get_case(client, headers, response.json()["id"])
+
+
+def decide(client: TestClient, headers: dict, case_id: str, approved: bool, note: str = "Đã kiểm tra") -> dict:
+    response = client.post(
+        f"/api/v1/cases/{case_id}/approval", json={"approved": approved, "note": note}, headers=headers
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "processing"
+    return get_case(client, headers, case_id)
+
+
+class FakeLLM:
+    """Stands in for ChatOpenAI: structured output for classify/plan, free text for finalize."""
+
+    def __init__(self, category="general", urgency="low", steps=None, final="Đã xử lý yêu cầu.", fail_on=None):
+        self.category = category
+        self.urgency = urgency
+        self.steps = steps or ["Tra cứu knowledge base nội bộ", "Gửi hướng dẫn cho nhân viên"]
+        self.final = final
+        self.fail_on = fail_on
+        self.prompts: list[list] = []
+
+    def with_structured_output(self, schema):
+        from app.graph import ActionPlan, Classification
+
+        outer = self
+
+        class _Runner:
+            def invoke(self, messages):
+                outer.prompts.append(messages)
+                if schema is Classification:
+                    if outer.fail_on == "classify":
+                        raise RuntimeError("classifier unavailable")
+                    return Classification(category=outer.category, urgency=outer.urgency, confidence=0.9)
+                assert schema is ActionPlan
+                return ActionPlan(steps=outer.steps)
+
+        return _Runner()
+
+    def invoke(self, messages):
+        from langchain_core.messages import AIMessage
+
+        self.prompts.append(messages)
+        if self.fail_on == "finalize":
+            raise RuntimeError("model timed out")
+        return AIMessage(content=[{"type": "text", "text": self.final}])
 
 
 SECURITY_REQUEST = "Tôi vừa làm mất laptop có dữ liệu khách hàng, cần xử lý khẩn cấp."

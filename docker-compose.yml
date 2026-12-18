@@ -2,6 +2,8 @@
 #   docker compose up --build        -> http://localhost:3000 (UI), http://localhost:8000/docs (API)
 #   docker compose up -d db          -> only PostgreSQL, for running backend/frontend on the host
 # Values below are development defaults; override them in a root .env file.
+# Not for production as is: set ENVIRONMENT=production plus a real JWT_SECRET, approver
+# password and POSTGRES_PASSWORD (the API refuses to start with the demo secrets).
 name: agent-help-desk
 
 services:
@@ -12,7 +14,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexadesk_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-nexadesk}
     ports:
-      - "5432:5432"
+      # Published on the loopback interface only, for tools on this machine.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -36,6 +39,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-production-32-plus}
       SEED_APPROVER_EMAIL: ${SEED_APPROVER_EMAIL:-approver@nexadesk.local}
       SEED_APPROVER_PASSWORD: ${SEED_APPROVER_PASSWORD:-ChangeMe123!}
+      ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-true}
+      REGISTRATION_EMAIL_DOMAINS: ${REGISTRATION_EMAIL_DOMAINS:-}
     ports:
       - "8000:8000"
 
@@ -45,7 +50,7 @@ services:
       args:
         # Called from the browser, so it must be reachable from the host, not the compose network.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
-        NEXT_PUBLIC_HEALTH_URL: ${NEXT_PUBLIC_HEALTH_URL:-http://localhost:8000/health}
+        # Local demo only: shows the seeded approver login on the sign-in screen.
         NEXT_PUBLIC_SHOW_DEMO_ACCOUNT: ${NEXT_PUBLIC_SHOW_DEMO_ACCOUNT:-true}
     depends_on:
       backend:

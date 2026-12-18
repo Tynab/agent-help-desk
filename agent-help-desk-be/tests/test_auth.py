@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import jwt
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import register_employee
@@ -9,7 +10,11 @@ from conftest import register_employee
 def test_health(client: TestClient) -> None:
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "mode": "demo", "model": "gpt-4.1-mini"}
+    assert response.json() == {"status": "ok", "mode": "demo", "model": "gpt-4.1-mini", "database": "ok"}
+    assert client.get("/api/v1/health").json()["database"] == "ok"
+    assert response.headers["X-Request-ID"]
+    echoed = client.get("/health", headers={"X-Request-ID": "trace-123"})
+    assert echoed.headers["X-Request-ID"] == "trace-123"
 
 
 def test_register_login_and_me(client: TestClient) -> None:
@@ -100,3 +105,64 @@ def test_timestamps_are_utc(client: TestClient) -> None:
     _, headers = register_employee(client)
     created_at = client.get("/api/v1/auth/me", headers=headers).json()["created_at"]
     assert created_at.endswith("Z") or created_at.endswith("+00:00")
+
+
+def test_repeated_login_failures_are_throttled(client: TestClient) -> None:
+    payload, _ = register_employee(client)
+    for _ in range(5):
+        wrong = client.post("/api/v1/auth/login", json={"email": payload["email"], "password": "WrongPass123!"})
+        assert wrong.status_code == 401
+    blocked = client.post("/api/v1/auth/login", json={"email": payload["email"], "password": payload["password"]})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+
+def test_registration_can_be_closed_or_limited_to_company_domains(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.config import settings
+
+    suffix = uuid4().hex[:8]
+    payload = {
+        "email": f"new-{suffix}@gmail.com",
+        "employee_id": f"EMP-{suffix}",
+        "full_name": "Lê Văn Cường",
+        "department": "IT",
+        "password": "SecurePass123!",
+    }
+    monkeypatch.setattr(settings, "registration_email_domains", "nexadesk.local, example.com")
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 403
+    monkeypatch.setattr(settings, "allow_self_registration", False)
+    assert client.get("/api/v1/auth/config").json() == {"allow_registration": False}
+    assert client.post(
+        "/api/v1/auth/register", json={**payload, "email": f"new-{suffix}@example.com"}
+    ).status_code == 403
+
+
+def test_seed_approver_follows_settings_changes(client: TestClient) -> None:
+    from app.auth import seed_approver
+    from app.config import DEV_APPROVER_PASSWORD, Settings
+    from app.database import SessionLocal
+    from app.database_access import DatabaseAccess
+    from app.security import hash_password, verify_password
+
+    production = Settings(
+        _env_file=None,
+        environment="production",
+        jwt_secret="p" * 48,
+        seed_approver_email="security-lead@nexadesk.local",
+        seed_approver_password="Rotated-Approver-Pass-1",
+    )
+    with SessionLocal() as session:
+        data = DatabaseAccess(session)
+        approver = data.get_user_by_employee_id("SEC-APPROVER")
+        try:
+            seed_approver(production, data)
+            session.refresh(approver)
+            assert approver.email == "security-lead@nexadesk.local"
+            assert verify_password("Rotated-Approver-Pass-1", approver.password_hash)
+            assert data.get_user_by_email("approver@nexadesk.local") is None
+        finally:
+            approver.email = "approver@nexadesk.local"
+            approver.password_hash = hash_password(DEV_APPROVER_PASSWORD)
+            data.save_user(approver)

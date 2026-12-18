@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.security import BCRYPT_MAX_BYTES, password_fits_bcrypt
 
@@ -59,9 +59,19 @@ class CaseCreate(BaseModel):
         return value or None
 
 
+MIN_REJECTION_NOTE_LENGTH = 3
+
+
 class ApprovalRequest(BaseModel):
     approved: bool
     note: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def _rejection_needs_reason(self) -> "ApprovalRequest":
+        self.note = self.note.strip()
+        if not self.approved and len(self.note) < MIN_REJECTION_NOTE_LENGTH:
+            raise ValueError("A rejection needs a short reason in note")
+        return self
 
 
 class UserRegister(BaseModel):
@@ -148,3 +158,8 @@ class HealthResponse(BaseModel):
     status: str
     mode: str
     model: str
+    database: str
+
+
+class AuthConfigResponse(BaseModel):
+    allow_registration: bool

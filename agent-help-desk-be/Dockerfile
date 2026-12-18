@@ -8,10 +8,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LANGGRAPH_DB_PATH=/app/data/langgraph_checkpoints.db
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# constraints.txt pins every package (direct and transitive) so builds are reproducible.
+COPY requirements.txt constraints.txt ./
+RUN pip install -r requirements.txt -c constraints.txt
 
 RUN useradd --create-home --uid 10001 appuser && mkdir -p /app/data && chown appuser:appuser /app/data
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser migrations ./migrations
 COPY --chown=appuser:appuser app ./app
 USER appuser
 
