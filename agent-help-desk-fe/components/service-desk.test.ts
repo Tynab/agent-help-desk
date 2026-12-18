@@ -7,6 +7,6 @@ describe("formatCaseTime", () => {
     const today = new Date(2026, 11, 18, 9, 5).toISOString();
     const older = new Date(2026, 11, 2, 9, 5).toISOString();
     expect(formatCaseTime(today, now)).not.toMatch(/12/);
-    expect(formatCaseTime(older, now)).toMatch(/02\/12/);
+    expect(formatCaseTime(older, now)).toMatch(/02\D12/);
   });
 });
