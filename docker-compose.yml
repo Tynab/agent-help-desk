@@ -1,0 +1,57 @@
+# Local full stack: PostgreSQL + FastAPI/LangGraph backend + Next.js frontend.
+#   docker compose up --build        -> http://localhost:3000 (UI), http://localhost:8000/docs (API)
+#   docker compose up -d db          -> only PostgreSQL, for running backend/frontend on the host
+# Values below are development defaults; override them in a root .env file.
+name: agent-help-desk
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nexadesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexadesk_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-nexadesk}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./agent-help-desk-be
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-nexadesk}:${POSTGRES_PASSWORD:-nexadesk_dev_password}@db:5432/${POSTGRES_DB:-nexadesk}
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-production-32-plus}
+      SEED_APPROVER_EMAIL: ${SEED_APPROVER_EMAIL:-approver@nexadesk.local}
+      SEED_APPROVER_PASSWORD: ${SEED_APPROVER_PASSWORD:-ChangeMe123!}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./agent-help-desk-fe
+      args:
+        # Called from the browser, so it must be reachable from the host, not the compose network.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+        NEXT_PUBLIC_HEALTH_URL: ${NEXT_PUBLIC_HEALTH_URL:-http://localhost:8000/health}
+        NEXT_PUBLIC_SHOW_DEMO_ACCOUNT: ${NEXT_PUBLIC_SHOW_DEMO_ACCOUNT:-true}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
