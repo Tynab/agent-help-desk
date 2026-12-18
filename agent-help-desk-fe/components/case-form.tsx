@@ -4,6 +4,10 @@ import { ArrowRight, Laptop, LoaderCircle, ReceiptText, ShieldAlert, WifiOff } f
 import { useState } from "react";
 import type { CaseCreate, User } from "@/lib/types";
 
+export const REQUEST_MIN_LENGTH = 12;
+export const REQUEST_MAX_LENGTH = 4000;
+const ASSET_MAX_LENGTH = 100;
+
 const examples = [
   {
     label: "Mất thiết bị",
@@ -25,30 +29,30 @@ const examples = [
   },
 ];
 
-const initial: CaseCreate = {
-  request: "",
-  asset_id: "",
-};
+const initial = { request: "", asset_id: "" };
 
-export function CaseForm({ busy, user, onSubmit }: { busy: boolean; user: User; onSubmit: (value: CaseCreate) => Promise<void> }) {
+/** `onSubmit` resolves to true when the case was created, so the form can clear itself. */
+export function CaseForm({ busy, user, onSubmit }: { busy: boolean; user: User; onSubmit: (value: CaseCreate) => Promise<boolean> }) {
   const [form, setForm] = useState(initial);
   const [error, setError] = useState("");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (form.request.trim().length < 12) {
-      setError("Hãy mô tả yêu cầu ít nhất 12 ký tự.");
+    const request = form.request.trim();
+    if (request.length < REQUEST_MIN_LENGTH) {
+      setError(`Hãy mô tả yêu cầu ít nhất ${REQUEST_MIN_LENGTH} ký tự.`);
       return;
     }
     setError("");
-    await onSubmit({ ...form, asset_id: form.asset_id || null });
+    const created = await onSubmit({ request, asset_id: form.asset_id.trim() || null });
+    if (created) setForm(initial);
   }
 
   return (
-    <section className="request-card" id="new-request">
+    <section className="request-card" id="new-request" aria-labelledby="new-request-title">
       <div className="section-heading">
-        <span className="heading-icon"><Laptop size={20} /></span>
-        <div><span className="section-kicker">NEW REQUEST</span><h2>Tạo yêu cầu hỗ trợ</h2></div>
+        <span className="heading-icon"><Laptop size={20} aria-hidden="true" /></span>
+        <div><span className="section-kicker">NEW REQUEST</span><h2 id="new-request-title">Tạo yêu cầu hỗ trợ</h2></div>
       </div>
 
       <div className="example-row">
@@ -58,33 +62,40 @@ export function CaseForm({ busy, user, onSubmit }: { busy: boolean; user: User; 
             <button
               key={example.label}
               type="button"
-              onClick={() => setForm({ ...form, request: example.request, asset_id: example.asset })}
+              onClick={() => { setForm({ request: example.request, asset_id: example.asset }); setError(""); }}
             >
-              <Icon size={15} /> {example.label}
+              <Icon size={15} aria-hidden="true" /> {example.label}
             </button>
           );
         })}
       </div>
 
-      <form onSubmit={submit}>
+      <form onSubmit={submit} noValidate>
         <div className="form-grid">
           <label><span>Mã nhân viên</span><input value={user.employee_id} readOnly /></label>
           <label><span>Họ và tên</span><input value={user.full_name} readOnly /></label>
           <label><span>Phòng ban</span><input value={user.department} readOnly /></label>
-          <label><span>Mã thiết bị <em>tuỳ chọn</em></span><input placeholder="VD: LT-8842" value={form.asset_id ?? ""} onChange={(e) => setForm({ ...form, asset_id: e.target.value })} /></label>
-          <label className="wide"><span>Mô tả yêu cầu</span><textarea rows={5} placeholder="Mô tả sự cố, thời điểm và mức độ ảnh hưởng..." value={form.request} onChange={(e) => setForm({ ...form, request: e.target.value })} /></label>
+          <label><span>Mã thiết bị <em>tuỳ chọn</em></span><input placeholder="VD: LT-8842" maxLength={ASSET_MAX_LENGTH} value={form.asset_id} onChange={(e) => setForm({ ...form, asset_id: e.target.value })} /></label>
+          <label className="wide">
+            <span>Mô tả yêu cầu <em>{form.request.length}/{REQUEST_MAX_LENGTH}</em></span>
+            <textarea
+              rows={5}
+              placeholder="Mô tả sự cố, thời điểm và mức độ ảnh hưởng..."
+              maxLength={REQUEST_MAX_LENGTH}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "case-form-error" : undefined}
+              value={form.request}
+              onChange={(e) => setForm({ ...form, request: e.target.value })}
+            />
+          </label>
         </div>
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error" id="case-form-error" role="alert">{error}</p>}
         <button className="submit-button" disabled={busy}>
-          {busy ? <LoaderCircle className="spin" size={18} /> : <SparkIcon />}
-          {busy ? "LangGraph đang xử lý..." : "Gửi vào AI workflow"}
-          {!busy && <ArrowRight size={17} />}
+          {busy ? <LoaderCircle className="spin" size={18} aria-hidden="true" /> : <span className="spark-mark" aria-hidden="true">✦</span>}
+          {busy ? "Đang gửi yêu cầu..." : "Gửi vào AI workflow"}
+          {!busy && <ArrowRight size={17} aria-hidden="true" />}
         </button>
       </form>
     </section>
   );
-}
-
-function SparkIcon() {
-  return <span className="spark-mark">✦</span>;
 }
