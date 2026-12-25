@@ -34,7 +34,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
 distro==1.9.0
     # via langsmith
-fastapi==0.168.3
+fastapi==0.168.4
     # via -r requirements.txt
 h11==0.16.0
     # via
@@ -74,7 +74,7 @@ jsonpointer==3.12
     # via
     #   jsonpatch
     #   langchain-core
-langchain-core==1.9.5
+langchain-core==1.9.6
     # via
     #   langchain-openai
     #   langgraph
@@ -87,7 +87,7 @@ langchain-protocol==0.0.22
     # via
     #   langchain-core
     #   langgraph-sdk
-langgraph==1.3.4
+langgraph==1.3.5
     # via -r requirements.txt
 langgraph-checkpoint==4.4.1
     # via
@@ -99,11 +99,11 @@ langgraph-checkpoint-postgres==3.3.0
     # via -r requirements.txt
 langgraph-checkpoint-sqlite==3.2.0
     # via -r requirements.txt
-langgraph-prebuilt==1.1.3
+langgraph-prebuilt==1.2.0
     # via langgraph
 langgraph-sdk==0.4.17
     # via langgraph
-langsmith==0.18.0
+langsmith==0.18.2
     # via langchain-core
 mako==1.4.3
     # via alembic
@@ -115,7 +115,7 @@ meteorjson==3.13.0
     #   langgraph-checkpoint-sqlite
     #   langgraph-sdk
     #   langsmith
-openai==3.73.0
+openai==3.74.1
     # via langchain-openai
 opentelemetry-api==1.46.2
     # via fastapi
@@ -166,7 +166,7 @@ pyyaml==6.0.5
     # via
     #   langchain-core
     #   uvicorn
-regex==2026.12.10
+regex==2026.12.19
     # via tiktoken
 requests==2.34.2
     # via
@@ -187,7 +187,7 @@ sqlalchemy==2.1.10
     #   alembic
 sqlite-vec==0.1.9
     # via langgraph-checkpoint-sqlite
-starlette==1.10.0
+starlette==1.11.2
     # via fastapi
 tenacity==9.2.1
     # via langchain-core
